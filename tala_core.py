@@ -41,6 +41,21 @@ def source_label(hit):
     return f"[{hit.get('label') or hit['source']}, {page_label(hit['pages'])}]"
 
 
+def topk_rows(hits):
+    """One row per retrieved chunk: rank, source, pages, cosine similarity and reranker score."""
+    return [{"rank": i, "source": hit.get("label") or hit["source"], "pages": page_label(hit["pages"]),
+             "similarity": round(float(hit["score"]), 3),
+             "rerank": round(float(hit["rerank_score"]), 3) if "rerank_score" in hit else None}
+            for i, hit in enumerate(hits, 1)]
+
+
+def topk_text(hits):
+    """Compact one-line summary of the top-k, e.g. '1. RA9262-IRR p.18 (cos 0.84, rr 0.99) | 2. ...'."""
+    return " | ".join(f"{r['rank']}. {r['source']} {r['pages']} (cos {r['similarity']:.3f}"
+                      + (f", rr {r['rerank']:.3f}" if r["rerank"] is not None else "") + ")"
+                      for r in topk_rows(hits))
+
+
 class Retriever:
     """Embeds the question, searches the FAISS index, optionally reranks."""
 

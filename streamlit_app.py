@@ -10,7 +10,7 @@ import faiss
 import streamlit as st
 from openai import OpenAI
 from sentence_transformers import SentenceTransformer
-from tala_core import Retriever, EMBEDDERS, build_messages, source_label, NOT_FOUND_MSG
+from tala_core import topk_rows, Retriever, EMBEDDERS, build_messages, source_label, NOT_FOUND_MSG
 
 CFG = json.load(open("deploy_config.json"))
 
@@ -91,8 +91,10 @@ if "messages" not in st.session_state:
 for m in st.session_state.messages:
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
-        if m.get("sources") and show_sources:
-            with st.expander("Retrieved sources"):
+        if m.get("topk") and show_sources:
+            st.markdown(f"**Top-{len(m['topk'])} retrieved sources**")
+            st.dataframe(m["topk"], hide_index=True, width="stretch")
+            with st.expander("Read the retrieved passages"):
                 st.markdown(m["sources"])
 
 question = st.chat_input("Magtanong / Ask a question...")
@@ -107,9 +109,6 @@ if question:
             f"**{i}. {source_label(h)}** {h.get('section', '')}  \nscore: {h['score']:.3f}\n\n> {h['text'][:500]}..."
             for i, h in enumerate(hits, 1)
         )
-        if show_sources:
-            with st.expander("Retrieved sources"):
-                st.markdown(src_md)
         threshold = CFG.get("threshold")
         if threshold is not None and Retriever.top_score(hits) < threshold:
             reply = NOT_FOUND_MSG
@@ -127,4 +126,10 @@ if question:
                             "\n".join(f"- `{i}`" for i in ids))
                 except Exception as e2:
                     st.caption(f"Could not list models: `{type(e2).__name__}`: {str(e2)[:200]}")
-    st.session_state.messages.append({"role": "assistant", "content": reply, "sources": src_md})
+        topk = topk_rows(hits)
+        if show_sources:   # the top-k is shown under every answer
+            st.markdown(f"**Top-{len(topk)} retrieved sources**")
+            st.dataframe(topk, hide_index=True, width="stretch")
+            with st.expander("Read the retrieved passages"):
+                st.markdown(src_md)
+    st.session_state.messages.append({"role": "assistant", "content": reply, "sources": src_md, "topk": topk})
